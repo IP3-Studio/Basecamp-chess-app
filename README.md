@@ -1,8 +1,14 @@
-# Chess for Logos Basecamp
+# Basecamp Chess
 
-Play chess against Stockfish, inside [Logos Basecamp](https://docs.logos.co/basecamp).
+> **Disclaimer.** This is a personal, experimental hobby project. It is not an
+> official Logos product. Not audited. It is provided as is, with no warranty of
+> any kind and no affiliation with or endorsement by any of the projects it
+> interoperates with — see [License](#license).
 
-Chess is a `ui_qml` Logos module: a QML board rendered by Basecamp, with a
+An unofficial chess app for the Basecamp desktop shell: play Stockfish, play a
+second person across the table, or play someone on another machine.
+
+It is a `ui_qml` module: a QML board rendered by Basecamp, with a
 process-isolated C++ backend that drives the [Stockfish](https://stockfishchess.org/)
 engine over UCI. The engine is also the referee: legal moves come from Stockfish's
 `go perft 1`, board state and check detection from its `d` command, so the module
@@ -17,9 +23,8 @@ Three ways to play, switchable from the top-left mode tabs:
   full-strength hints, undo, typed SAN/UCI move input
 - **Table** — two humans passing one machine: editable names, both clocks live,
   material tracker, resign and agree-a-draw, board turns after every move
-- **Online** — two humans on different machines over
-  [Logos Delivery](https://github.com/logos-co/logos-delivery-module), World
-  Chess Network style: share a game code, host and join, play in real time
+- **Online** — two humans on different machines, World Chess Network style:
+  share a game code, host and join, play in real time
   with chat; moves and messages travel peer to peer on a content topic
   (`/logos-chess/1/game-<code>/json`), no game server anywhere
 
@@ -33,13 +38,13 @@ Online mode needs the `delivery_module` loaded in Basecamp (bundled
 automatically in the dev runner). Note that game topics are unencrypted: use
 a hard-to-guess code and keep the trash talk friendly.
 
-## What is Logos Basecamp?
+## What is Basecamp?
 
-[Logos Basecamp](https://docs.logos.co/basecamp) is the desktop shell for
-[Logos](https://logos.co) — it bundles the kernel, the default modules, and the
-UI packages into one surface, so you can discover, install, and run Logos
-modules and apps from a graphical interface instead of the command line. Chess
-is one such app: it installs into Basecamp and runs inside it.
+Basecamp is a desktop shell that lets you discover, install, and run modules and
+apps from a graphical interface instead of the command line. It is a separate,
+independently maintained project ([docs](https://docs.logos.co/basecamp) ·
+[source](https://github.com/logos-co/logos-basecamp)). This app is not part of
+it — it simply installs into Basecamp and runs there.
 
 **Get Basecamp:** download the latest release from
 [logos-co/logos-basecamp/releases/latest](https://github.com/logos-co/logos-basecamp/releases/latest).
@@ -57,8 +62,7 @@ source (it builds with Nix: `nix build '.#bin-appimage'`, see the
 [Basecamp repo](https://github.com/logos-co/logos-basecamp)).
 
 Further reading: [Basecamp docs](https://docs.logos.co/basecamp) ·
-[Get started with Logos](https://logos.co/get-started) ·
-[Logos on GitHub](https://github.com/logos-co)
+[Basecamp source](https://github.com/logos-co/logos-basecamp)
 
 This app is developed against Basecamp 0.2.x (verified on 0.2.3). Online
 mode also needs the `delivery_module`, which ships with Basecamp's default
@@ -198,8 +202,8 @@ there first, implementing it in
 ## License
 
 Licensed under either of [Apache License 2.0](LICENSE-APACHE) or
-[MIT license](LICENSE-MIT) at your option, matching the Logos ecosystem
-convention.
+[MIT license](LICENSE-MIT) at your option. Both disclaim all warranties and
+liability; this software is provided as is.
 
 Stockfish is a separate GPLv3 program. This module does not bundle or link it;
 it runs your locally installed copy as a subprocess and talks UCI over

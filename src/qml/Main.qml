@@ -1203,7 +1203,7 @@ root.openNewGame(parent.modelData.m)
                             spacing: 8
                             Text {
                                 Layout.fillWidth: true
-                                text: "One shared room for everyone running Logos Chess. "
+                                text: "One shared room for everyone running this app. "
                                       + "Meet an opponent, then start an online game with a shared code."
                                 wrapMode: Text.WordWrap
                                 font.pixelSize: 11
@@ -1398,6 +1398,16 @@ root.openNewGame(parent.modelData.m)
                         }
 
                         Item { Layout.fillHeight: true }
+
+                        Rectangle { Layout.fillWidth: true; height: 1; color: root.cBorder }
+                        Text {
+                            Layout.fillWidth: true
+                            text: "Personal, experimental hobby project. Not an official "
+                                  + "Logos product. Not audited. Provided as is, without warranty."
+                            wrapMode: Text.WordWrap
+                            font.pixelSize: 10
+                            color: root.cMuted
+                        }
                     }
                 }
             }
@@ -1501,7 +1511,7 @@ root.openNewGame(parent.modelData.m)
                     Text {
                         Layout.fillWidth: true
                         text: "Both players enter the same code — one hosts, the other joins. "
-                              + "Moves and chat travel over Logos Delivery, peer to peer."
+                              + "Moves and chat travel peer to peer — there is no game server."
                         wrapMode: Text.WordWrap
                         font.pixelSize: 10
                         color: root.cMuted
