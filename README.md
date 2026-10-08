@@ -64,7 +64,7 @@ source (it builds with Nix: `nix build '.#bin-appimage'`, see the
 Further reading: [Basecamp docs](https://docs.logos.co/basecamp) ·
 [Basecamp source](https://github.com/logos-co/logos-basecamp)
 
-This app is developed against Basecamp 0.2.x (verified on 0.2.3). Online
+This app is developed against Basecamp 0.3.x (verified on 0.3.0). Online
 mode also needs the `delivery_module`, which ships with Basecamp's default
 module set — check **Modules** if you are unsure.
 

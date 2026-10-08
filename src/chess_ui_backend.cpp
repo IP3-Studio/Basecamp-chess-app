@@ -1019,7 +1019,8 @@ void ChessUiBackend::ensureDelivery(std::function<void(bool, QString)> done)
     if (!m_eventsArmed) {
         m_eventsArmed = true;
         modules().delivery_module.onMessageReceived(
-            [this](const QString&, const QString& contentTopic, QByteArray payload, int) {
+            [this](const QString&, const QString& contentTopic, QByteArray payload,
+                   const QString&, qlonglong) {
                 if (!m_topic.isEmpty() && contentTopic == m_topic)
                     handleDeliveryMessage(payload);
                 else if (m_lobbyJoined && contentTopic == kLobbyTopic)

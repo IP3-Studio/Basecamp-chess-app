@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
-"""Generate icons/chess.png (64x64 pawn on a dark badge). Stdlib only."""
+"""Generate icons/chess.png (256x256 pawn on a dark badge). Stdlib only.
+
+The pawn/badge geometry is authored in a fixed 64-unit design space; the
+output is rendered at N px and sampled back through DESIGN/N, so the size can
+change without touching any of the coordinates below. Basecamp's .lgx packager
+(0.3.x) requires icons to be exactly 256x256 PNG."""
 
 import math
 import struct
 import zlib
 from pathlib import Path
 
-N = 64        # output size
-S = 8         # supersampling factor per axis
+N = 256       # output size (Logos icon contract: exactly 256x256)
+DESIGN = 64   # coordinate space the geometry below is authored in
+S = 4         # supersampling factor per axis
 
 BADGE = (26, 30, 40)
 PAWN = (236, 239, 244)
@@ -46,8 +52,8 @@ def render():
             badge = pawn = 0
             for sy in range(S):
                 for sx in range(S):
-                    x = px + (sx + 0.5) / S
-                    y = py + (sy + 0.5) / S
+                    x = (px + (sx + 0.5) / S) * DESIGN / N
+                    y = (py + (sy + 0.5) / S) * DESIGN / N
                     if inside_badge(x, y):
                         badge += 1
                         if inside_pawn(x, y):
