@@ -111,8 +111,16 @@ BASECAMP_DIR="$HOME/Library/Application Support/Logos/LogosBasecamp"
 # Linux
 # BASECAMP_DIR="$HOME/.local/share/Logos/LogosBasecamp"
 
-lgpm --modules-dir "$BASECAMP_DIR/modules" install --file chess_ui-linux-x86_64.lgx
+lgpm --modules-dir "$BASECAMP_DIR/modules" \
+     --ui-plugins-dir "$BASECAMP_DIR/plugins" \
+     --allow-unsigned \
+     install --file chess_ui-linux-x86_64.lgx
 ```
+
+Chess is a `ui_qml` module, so its plugin lands in `plugins/` —
+`--ui-plugins-dir` is required (keep `--modules-dir` too for packages that
+also ship a core module). Release `.lgx` files are unsigned, so pass
+`--allow-unsigned` to skip the warning.
 
 If Basecamp was launched with `--user-dir` (or `LOGOS_USER_DIR`), use that
 path as `BASECAMP_DIR` instead.

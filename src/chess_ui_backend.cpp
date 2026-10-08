@@ -1035,7 +1035,7 @@ void ChessUiBackend::ensureDelivery(std::function<void(bool, QString)> done)
     // consumer (Basecamp's Chat app) may already own the node. Both results
     // are deliberately ignored; subscribe is the call that has to succeed.
     const QString cfg = QStringLiteral(
-        "{\"mode\":\"Core\",\"preset\":\"logos.dev\",\"logLevel\":\"ERROR\"}");
+        "{\"mode\":\"Core\",\"preset\":\"logos.test\",\"logLevel\":\"ERROR\"}");
     modules().delivery_module.createNodeAsync(cfg, [this, done](LogosResult) {
         modules().delivery_module.startAsync([this, done](LogosResult) {
             m_deliveryReady = true;
