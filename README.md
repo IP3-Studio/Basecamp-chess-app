@@ -73,14 +73,14 @@ module set — check **Modules** if you are unsure.
 Chess is in a signed catalogue that Basecamp can install and update from. See
 <https://roxanneen.github.io/basecamp-apps/>.
 
-1. In Basecamp, open **Package Manager**, then **Manage Repositories**.
-2. Add this address under **Add a repository**:
+1. Open Basecamp and click **Applications** in the menu on the right, then **Manage Repositories**.
+2. Paste this address into **Add a repository** and click **Add**:
 
    ```
    https://raw.githubusercontent.com/roxanneen/basecamp-apps/main/logos-repo.json
    ```
 
-3. Install **Chess** from the Package Manager list.
+3. Go back to **Applications**, scroll down to **Basecamp apps by thehat**, and click **Chess**.
 
 The package is signed by the publisher **thehat**. Its key fingerprint is **`6AB9 AD2D 6E8D FA6D`**. Newer versions of
 Basecamp show this fingerprint and offer **Trust & install**: check that it matches before trusting.
