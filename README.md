@@ -68,7 +68,25 @@ This app is developed against Basecamp 0.3.x (verified on 0.3.0). Online
 mode also needs the `delivery_module`, which ships with Basecamp's default
 module set — check **Modules** if you are unsure.
 
-## Install
+## Install from the catalogue (recommended)
+
+Chess is in a signed catalogue that Basecamp can install and update from. See
+<https://roxanneen.github.io/basecamp-apps/>.
+
+1. In Basecamp, open **Package Manager**, then **Manage Repositories**.
+2. Add this address under **Add a repository**:
+
+   ```
+   https://raw.githubusercontent.com/roxanneen/basecamp-apps/main/logos-repo.json
+   ```
+
+3. Install **Chess** from the Package Manager list.
+
+The package is signed by the publisher **thehat**. Its key fingerprint is **`6AB9 AD2D 6E8D FA6D`**. Newer versions of
+Basecamp show this fingerprint and offer **Trust & install**: check that it matches before trusting.
+Full key: `did:jwk:eyJjcnYiOiJFZDI1NTE5Iiwia3R5IjoiT0tQIiwieCI6InZTcmo2S2JLellTXzFYdnU4YWNOYzd4SEJreTNjeTEzZmxJNXdjU21JWEUifQ`
+
+## Install by hand
 
 ### 1. Install Stockfish
 
