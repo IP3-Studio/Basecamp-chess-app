@@ -3,8 +3,14 @@
 #include "rep_chess_ui_source.h"
 #include "logos_ui_plugin_context.h"
 
+#include <functional>
+
+#include <QHash>
+#include <QJsonObject>
+#include <QList>
 #include <QProcess>
 #include <QQueue>
+#include <QSet>
 #include <QStringList>
 #include <QTimer>
 
@@ -91,10 +97,32 @@ private:
 
     // online play over delivery_module
     void ensureDelivery(std::function<void(bool ok, QString detail)> done);
+    void probeNode(bool mayCreate);
+    void createOwnNode();
+    void startNodeAndWait();
+    void waitForOtherStarter(qint64 deadlineMs);
+    void checkNetwork();
+    void confirmRunningThenFinish();
+    void finishDelivery(bool ok, const QString& detail);
+    void onNodeStoppedEvent();
+    void onWatchTick();
+    void refreshWatchTimer();
+    bool needsDelivery() const;
+    void recoverDelivery();
+    void resubscribeAfterRestart();
+    void unsubscribeTopic(const QString& topic);
+    void subscribeWithRetry(const QString& topic, std::function<bool()> wanted,
+                            std::function<void(bool ok, QString error)> done, int attemptsLeft);
+    void sendWithRetry(const QString& topic, const QByteArray& payload, bool quiet,
+                       int attemptsLeft);
+    void trackSent(const QString& hash, const QString& topic);
+    void onSendOutcome(const QString& hash, const QString& kind, const QString& error);
+    void noteSendFailure(const QString& topic, const QString& detail);
+    bool seenBefore(const QJsonObject& msg);
     void teardownOnline(bool notifyPeer);
     void subscribeTopic();
-    void publishJson(const QVariantMap& obj);
-    void publishTo(const QString& topic, const QVariantMap& obj);
+    void publishJson(const QVariantMap& obj, bool quiet = false);
+    void publishTo(const QString& topic, const QVariantMap& obj, bool quiet = false);
     void handleDeliveryMessage(const QByteArray& payload);
     void handleLobbyMessage(const QByteArray& payload);
     void appendLobby(const QString& line);
@@ -142,6 +170,37 @@ private:
     int m_hostTcMin = 10;
     bool m_isHost = false;
     bool m_deliveryReady = false;
+    bool m_deliveryBooting = false;     // bootstrap (probe, create, start or adopt) in flight
+    bool m_deliveryResponded = false;   // delivery_module answered at least once
+    // What the current bootstrap waits for: our own start, or a start another
+    // module dispatched before us.
+    enum class BootWait { None, OwnStart, OtherStarter };
+    BootWait m_bootWait = BootWait::None;
+    // Chess starts an existing node itself only after it saw a start fail or
+    // the node stop. Otherwise another app's start may still be in flight, and
+    // a second start then fails and makes delivery_module stop the node.
+    bool m_nodeNeedsStart = false;
+    bool m_stoppedDuringBoot = false;   // nodeStopped arrived while a bootstrap ran
+    bool m_resubscribeNeeded = false;   // the node stopped after we subscribed
+    bool m_outageShown = false;         // the "node stopped" line is on screen
+    bool m_recoveryFailShown = false;   // the "could not start it again" line is on screen
+    bool m_gameSubscribed = false;      // m_topic is subscribed
+    qint64 m_nextRecoveryMs = 0;        // earliest time for the next automatic restart
+    int m_bootGen = 0;                  // identity of the current bootstrap attempt
+    QStringList m_pendingUnsubscribes;  // unsubscribes that failed while the node was down
+    QString m_networkNotice;            // set when the node is not on logos.dev
+    QList<std::function<void(bool, QString)>> m_readyWaiters;
+    // Sends we report on: message hash -> content topic, evicted oldest first.
+    QHash<QString, QString> m_sentTopics;
+    QQueue<QString> m_sentOrder;
+    // Delivery events that arrived before the send reply told us their hash.
+    struct EarlyEvent { QString kind; QString error; };
+    QHash<QString, EarlyEvent> m_earlyEvents;
+    QQueue<QString> m_earlyOrder;
+    // Per-send sequence number, so a retried send is shown only once.
+    qint64 m_sendSeq = 0;
+    QSet<QString> m_seenIds;
+    QQueue<QString> m_seenOrder;
     bool m_eventsArmed = false;
     bool m_drawOffered = false;
     bool m_peerOfferedDraw = false;

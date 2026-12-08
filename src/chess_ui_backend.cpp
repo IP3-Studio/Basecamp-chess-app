@@ -4,6 +4,7 @@
 // metadata.json#dependencies — typed wrappers + typed event accessors.
 #include "logos_sdk.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonDocument>
@@ -196,9 +197,11 @@ ChessUiBackend::ChessUiBackend()
                      [this]() { tickClock(); });
     m_clockTimer.start();
 
+    // Runs while a game or the lobby is active: the host beacons while it
+    // waits, and every tick brings back a node that stopped under us.
     m_beaconTimer.setInterval(4000);
     QObject::connect(&m_beaconTimer, &QTimer::timeout, &m_beaconTimer,
-                     [this]() { sendBeacon(); });
+                     [this]() { onWatchTick(); });
 
     m_selfId = QUuid::createUuid().toString(QUuid::WithoutBraces);
 }
@@ -388,7 +391,7 @@ void ChessUiBackend::startMatch(const QString& gameMode, bool asWhite, int skill
     if (tableMode())
         appendLog(QStringLiteral("The table is set. White to play."));
     else if (onlineMode())
-        appendLog(QStringLiteral("Online game vs %1 — you play %2.")
+        appendLog(QStringLiteral("Online game vs %1. You play %2.")
                       .arg(peerName().isEmpty() ? QStringLiteral("your opponent") : peerName())
                       .arg(colorName(m_playerWhite)));
     else
@@ -463,7 +466,7 @@ void ChessUiBackend::typedMove(QString text)
         return;
     }
     setStatus(caseHits.size() > 1 || looseHits.size() > 1
-                  ? QStringLiteral("\"%1\" is ambiguous — add the file or rank (e.g. Nbd2).").arg(raw)
+                  ? QStringLiteral("\"%1\" is ambiguous. Add the file or rank (e.g. Nbd2).").arg(raw)
                   : QStringLiteral("\"%1\" is not a legal move here.").arg(raw));
 }
 
@@ -521,14 +524,14 @@ void ChessUiBackend::resign()
     ++m_gen;
     if (onlineMode()) {
         publishJson({{QStringLiteral("t"), QStringLiteral("resign")}});
-        endGame(QStringLiteral("You resigned — %1 wins.")
+        endGame(QStringLiteral("You resigned. %1 wins.")
                     .arg(peerName().isEmpty() ? QStringLiteral("your opponent") : peerName()));
     } else if (tableMode()) {
-        endGame(QStringLiteral("%1 resigns — %2 wins.")
+        endGame(QStringLiteral("%1 resigns. %2 wins.")
                     .arg(colorName(sideToMove() == QLatin1String("w")))
                     .arg(colorName(sideToMove() != QLatin1String("w"))));
     } else {
-        endGame(QStringLiteral("You resigned — Stockfish wins."));
+        endGame(QStringLiteral("You resigned. Stockfish wins."));
     }
 }
 
@@ -547,7 +550,7 @@ void ChessUiBackend::agreeDraw()
             m_drawOffered = true;
             publishJson({{QStringLiteral("t"), QStringLiteral("drawOffer")}});
             appendChat(QStringLiteral("· You offered a draw."));
-            setStatus(QStringLiteral("Draw offered — waiting for %1.").arg(peerName()));
+            setStatus(QStringLiteral("Draw offered. Waiting for %1.").arg(peerName()));
         }
         return;
     }
@@ -700,7 +703,7 @@ void ChessUiBackend::handleLine(const QString& line)
                 const QString san = sanForMove(parseBoard(fen()), best, m_collectedMoves);
                 emit hintReady(best);
                 appendLog(QStringLiteral("Hint: %1.").arg(san));
-                setStatus(QStringLiteral("Hint: %1 — your move.").arg(san));
+                setStatus(QStringLiteral("Hint: %1. Your move.").arg(san));
             }
         }
         break;
@@ -736,12 +739,12 @@ void ChessUiBackend::finishPerft()
                 ? (peerName().isEmpty() ? QStringLiteral("Your opponent") : peerName())
                 : QStringLiteral("Stockfish");
             if (tableMode())
-                endGame(QStringLiteral("Checkmate — %1 wins.").arg(colorName(!whiteMated)));
+                endGame(QStringLiteral("Checkmate: %1 wins.").arg(colorName(!whiteMated)));
             else
-                endGame(isPlayersTurn() ? QStringLiteral("Checkmate — %1 wins.").arg(opp)
-                                        : QStringLiteral("Checkmate — you win!"));
+                endGame(isPlayersTurn() ? QStringLiteral("Checkmate: %1 wins.").arg(opp)
+                                        : QStringLiteral("Checkmate: you win!"));
         } else {
-            endGame(QStringLiteral("Stalemate — it's a draw."));
+            endGame(QStringLiteral("Stalemate: it's a draw."));
         }
         return;
     }
@@ -753,7 +756,7 @@ void ChessUiBackend::finishPerft()
     }
 
     if (!fenFields.isEmpty() && insufficientMaterial(fenFields.first())) {
-        endGame(QStringLiteral("Draw — insufficient material."));
+        endGame(QStringLiteral("Draw: insufficient material."));
         return;
     }
 
@@ -768,10 +771,10 @@ void ChessUiBackend::finishPerft()
             ? colorName(sideToMove() == QLatin1String("w"))
             : QStringLiteral("Your");
         if (tableMode())
-            setStatus(inCheck() ? QStringLiteral("%1 to play — check!").arg(mover)
+            setStatus(inCheck() ? QStringLiteral("%1 to play. Check!").arg(mover)
                                 : QStringLiteral("%1 to play.").arg(mover));
         else
-            setStatus(inCheck() ? QStringLiteral("Your move — check!")
+            setStatus(inCheck() ? QStringLiteral("Your move. Check!")
                                 : QStringLiteral("Your move."));
     } else if (onlineMode()) {
         setGameState(QStringLiteral("opponentTurn"));
@@ -783,7 +786,7 @@ void ChessUiBackend::finishPerft()
             if (m_collectedMoves.contains(mv))
                 applyMove(mv);
             else
-                enterOnlineError(QStringLiteral("The game went out of sync — please start a new one."));
+                enterOnlineError(QStringLiteral("The game went out of sync. Please start a new one."));
         }
     } else {
         startThinking();
@@ -975,13 +978,13 @@ void ChessUiBackend::tickClock()
             ? (peerName().isEmpty() ? QStringLiteral("your opponent") : peerName())
             : QStringLiteral("Stockfish");
         if (tableMode())
-            endGame(QStringLiteral("%1 ran out of time — %2 wins.")
+            endGame(QStringLiteral("%1 ran out of time. %2 wins.")
                         .arg(colorName(whiteToMove))
                         .arg(colorName(!whiteToMove)));
         else if (whiteToMove == m_playerWhite)
-            endGame(QStringLiteral("You ran out of time — %1 wins.").arg(opp));
+            endGame(QStringLiteral("You ran out of time. %1 wins.").arg(opp));
         else
-            endGame(QStringLiteral("%1 ran out of time — you win!").arg(opp));
+            endGame(QStringLiteral("%1 ran out of time. You win!").arg(opp));
     }
 }
 
@@ -998,11 +1001,11 @@ void ChessUiBackend::setOnline(const QString& state, const QString& info)
 {
     setOnlineState(state);
     setOnlineInfo(info);
+    refreshWatchTimer();
 }
 
 void ChessUiBackend::enterOnlineError(const QString& detail)
 {
-    m_beaconTimer.stop();
     setOnline(QStringLiteral("error"), detail);
 }
 
@@ -1013,6 +1016,106 @@ void ChessUiBackend::appendChat(const QString& line)
         m_chatLines.removeFirst();
     setChatLog(m_chatLines.join(QLatin1Char('\n')));
 }
+
+namespace {
+
+// The cluster id a node advertises in its ENR ("rs" or "rsv" field: a
+// big-endian 16-bit cluster id, then the shards). -1 when it is not there.
+// delivery_module 0.4 exposes no preset or cluster getter, so this is how we
+// learn which network a node that another module created is on.
+int enrClusterId(const QString& enr)
+{
+    QString text = enr.trimmed();
+    if (text.startsWith(QLatin1String("enr:")))
+        text = text.mid(4);
+    const QByteArray raw = QByteArray::fromBase64(
+        text.toLatin1(), QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals);
+    const auto* p = reinterpret_cast<const unsigned char*>(raw.constData());
+    const qint64 n = raw.size();
+
+    // One RLP header at pos: payload offset and length, and whether it is a list.
+    auto header = [&](qint64 pos, qint64& off, qint64& len, bool& isList) -> bool {
+        if (pos >= n)
+            return false;
+        const unsigned b = p[pos];
+        auto longLen = [&](unsigned lenOfLen) -> bool {
+            if (lenOfLen > 4 || pos + 1 + lenOfLen > n)
+                return false;
+            len = 0;
+            for (unsigned i = 0; i < lenOfLen; ++i)
+                len = (len << 8) | p[pos + 1 + i];
+            off = pos + 1 + lenOfLen;
+            return true;
+        };
+        if (b < 0x80) { off = pos; len = 1; isList = false; }
+        else if (b <= 0xb7) { off = pos + 1; len = b - 0x80; isList = false; }
+        else if (b <= 0xbf) { isList = false; if (!longLen(b - 0xb7)) return false; }
+        else if (b <= 0xf7) { off = pos + 1; len = b - 0xc0; isList = true; }
+        else { isList = true; if (!longLen(b - 0xf7)) return false; }
+        return off + len <= n;
+    };
+
+    qint64 off = 0, len = 0;
+    bool isList = false;
+    if (!header(0, off, len, isList) || !isList)
+        return -1;
+    QList<QByteArray> items;
+    for (qint64 pos = off, end = off + len; pos < end;) {
+        qint64 io = 0, il = 0;
+        bool l = false;
+        if (!header(pos, io, il, l) || io + il > end)
+            return -1;
+        items << (l ? QByteArray() : raw.mid(io, il));
+        pos = io + il;
+    }
+    // [signature, seq, key, value, key, value, ...]
+    for (int i = 2; i + 1 < items.size(); i += 2) {
+        if ((items[i] == "rs" || items[i] == "rsv") && items[i + 1].size() >= 2)
+            return (static_cast<unsigned char>(items[i + 1][0]) << 8)
+                | static_cast<unsigned char>(items[i + 1][1]);
+    }
+    return -1;
+}
+
+QString networkName(int clusterId)
+{
+    switch (clusterId) {
+    case 3: return QStringLiteral("logos.dev");
+    case 2: return QStringLiteral("logos.test");
+    case 1: return QStringLiteral("the Waku network");
+    case 16: return QStringLiteral("the Status network");
+    default: return QStringLiteral("a different network");
+    }
+}
+
+// What the user sees for an error from delivery_module or the library under
+// it. The raw text goes to the log; the screen gets a plain reason.
+QString plainNodeError(const QString& raw)
+{
+    if (!raw.trimmed().isEmpty())
+        qWarning() << "chess_ui: delivery error:" << raw;
+    const QString e = raw.toLower();
+    if (e.contains(QLatin1String("not initialized")))
+        return QStringLiteral("the delivery node has not been set up");
+    if (e.contains(QLatin1String("notstarted")) || e.contains(QLatin1String("not started")))
+        return QStringLiteral("the delivery node is not running");
+    if (e.contains(QLatin1String("already")) && e.contains(QLatin1String("start")))
+        return QStringLiteral("another start of the delivery node was still running");
+    if (e.contains(QLatin1String("timeout")) || e.contains(QLatin1String("timed out")))
+        return QStringLiteral("the delivery module took too long to answer");
+    if (e.contains(QLatin1String("preset")) || e.contains(QLatin1String("config")))
+        return QStringLiteral("the delivery module did not accept the network settings");
+    if (e.contains(QLatin1String("peer")) || e.contains(QLatin1String("connect")))
+        return QStringLiteral("the delivery node is not connected to other nodes yet");
+    return QStringLiteral("the delivery module reported an error");
+}
+
+
+const int kSentCap = 200;
+const int kEarlyCap = 64;
+const int kSeenCap = 256;
+
+}  // namespace
 
 void ChessUiBackend::ensureDelivery(std::function<void(bool, QString)> done)
 {
@@ -1026,22 +1129,626 @@ void ChessUiBackend::ensureDelivery(std::function<void(bool, QString)> done)
                 else if (m_lobbyJoined && contentTopic == kLobbyTopic)
                     handleLobbyMessage(payload);
             });
+        // Signatures follow delivery_module 0.4. The generated wrappers drop
+        // an event whose argument count does not match the callback.
+        // Node events are shared by every module that uses delivery_module, so
+        // these also report starts and stops that another app asked for.
+        modules().delivery_module.onNodeStarted(
+            [this](bool success, const QString& message, qlonglong) {
+                qInfo() << "chess_ui: nodeStarted" << success << message;
+                m_nodeNeedsStart = !success;
+                if (!m_deliveryBooting || m_bootWait == BootWait::None)
+                    return;
+                const BootWait was = m_bootWait;
+                m_bootWait = BootWait::None;
+                if (success) {
+                    checkNetwork();
+                    return;
+                }
+                const QString reason = plainNodeError(message);
+                finishDelivery(false, was == BootWait::OtherStarter
+                    ? QStringLiteral("Another app could not start the delivery node (%1). "
+                                     "Try again and Chess will start it.").arg(reason)
+                    : QStringLiteral("The delivery node did not start (%1). Try again.")
+                          .arg(reason));
+            });
+        modules().delivery_module.onNodeStopped([this](bool success, const QString& message,
+                                                       qlonglong) {
+            qInfo() << "chess_ui: nodeStopped" << success << message;
+            onNodeStoppedEvent();
+        });
+        modules().delivery_module.onMessagePropagated([this](const QString& hash, qlonglong) {
+            onSendOutcome(hash, QStringLiteral("Propagated"), QString());
+        });
+        modules().delivery_module.onMessageSent([this](const QString& hash, qlonglong) {
+            onSendOutcome(hash, QStringLiteral("Sent"), QString());
+        });
+        modules().delivery_module.onMessageError(
+            [this](const QString& hash, const QString& kind, const QString& error, qlonglong) {
+                qInfo() << "chess_ui: messageError" << hash << kind << error;
+                onSendOutcome(hash, kind, error);
+            });
     }
     if (m_deliveryReady) {
-        done(true, QString());
+        done(true, m_networkNotice);
         return;
     }
-    // createNode rejects duplicates and start is not idempotent — another
-    // consumer (Basecamp's Chat app) may already own the node. Both results
-    // are deliberately ignored; subscribe is the call that has to succeed.
-    const QString cfg = QStringLiteral(
-        "{\"mode\":\"Core\",\"preset\":\"logos.test\",\"logLevel\":\"ERROR\"}");
-    modules().delivery_module.createNodeAsync(cfg, [this, done](LogosResult) {
-        modules().delivery_module.startAsync([this, done](LogosResult) {
-            m_deliveryReady = true;
-            done(true, QString());
+    // Every caller (lobby, host, join, a send, the restart watch) waits on the
+    // same bootstrap. Nothing subscribes or sends until the node is running.
+    m_readyWaiters.append(std::move(done));
+    if (m_deliveryBooting)
+        return;
+    m_deliveryBooting = true;
+    m_deliveryResponded = false;
+    m_stoppedDuringBoot = false;
+    m_bootWait = BootWait::None;
+    ++m_bootGen;
+
+    // Test hook: act as another module that created the node first, so the
+    // adopt paths can be exercised outside Basecamp. Unset in normal use.
+    //   started:<preset>       create and start the node
+    //   idle:<preset>          only create it
+    //   slow:<preset>:<ms>     create it and start it <ms> later (a slow start)
+    const QString hook = qEnvironmentVariable("CHESS_UI_TEST_PRECREATE_NODE");
+    static bool hookDone = false;
+    if (!hook.isEmpty() && !hookDone) {
+        hookDone = true;
+        const QString kind = hook.section(QLatin1Char(':'), 0, 0);
+        const QString preset = hook.section(QLatin1Char(':'), 1, 1);
+        const int delayMs = kind == QLatin1String("slow")
+            ? hook.section(QLatin1Char(':'), 2, 2).toInt() : 0;
+        qInfo() << "chess_ui: test hook creates a node on" << preset << "kind:" << kind
+                << "start delay ms:" << delayMs;
+        modules().delivery_module.createNodeAsync(
+            QStringLiteral("{\"mode\":\"Core\",\"preset\":\"%1\"}").arg(preset),
+            [this, kind, delayMs](LogosResult cr) {
+                qInfo() << "chess_ui: test hook createNode" << cr.success
+                        << (cr.success ? QString() : cr.getError());
+                if (cr.success && kind == QLatin1String("started"))
+                    modules().delivery_module.startAsync([](LogosResult) {});
+                if (cr.success && kind == QLatin1String("slow"))
+                    QTimer::singleShot(delayMs, &m_proc, [this]() {
+                        qInfo() << "chess_ui: test hook starts the node now";
+                        modules().delivery_module.startAsync([](LogosResult) {});
+                    });
+                probeNode(true);
+            });
+        return;
+    }
+    probeNode(true);
+}
+
+// IsRunning answers "true" or "false" for an existing node and fails with
+// "Context not initialized" when nobody has created one yet.
+void ChessUiBackend::probeNode(bool mayCreate)
+{
+    const int boot = m_bootGen;
+    modules().delivery_module.getNodeInfoAsync(
+        QStringLiteral("IsRunning"), [this, boot, mayCreate](LogosResult r) {
+            if (boot != m_bootGen || !m_deliveryBooting)
+                return;
+            m_deliveryResponded = true;
+            if (!r.success) {
+                if (mayCreate) {
+                    createOwnNode();
+                    return;
+                }
+                finishDelivery(false, QStringLiteral("Could not reach the delivery node: %1.")
+                                          .arg(plainNodeError(r.getError())));
+                return;
+            }
+            if (r.value.toString().trimmed() == QLatin1String("true")) {
+                qInfo() << "chess_ui: delivery node is running, adopting it";
+                checkNetwork();
+                return;
+            }
+            // The node exists but is not running. Start it only when we saw a
+            // start fail or the node stop. Otherwise another app's start may
+            // still be in flight: a second start would fail, and
+            // delivery_module then stops the node for every app. So wait for
+            // that start for as long as we would wait for our own.
+            if (m_nodeNeedsStart) {
+                qInfo() << "chess_ui: delivery node exists and was stopped, starting it";
+                startNodeAndWait();
+                return;
+            }
+            qInfo() << "chess_ui: delivery node exists but is not running yet, waiting for "
+                       "another app's start";
+            const QString waiting = QStringLiteral(
+                "Waiting for another app to finish starting the delivery node...");
+            if (onlineState() == QLatin1String("starting"))
+                setOnlineInfo(waiting);
+            if (lobbyState() == QLatin1String("starting"))
+                appendLobby(QStringLiteral("· %1").arg(waiting));
+            const qint64 waitMs = qEnvironmentVariableIsSet("CHESS_UI_TEST_ADOPT_WAIT_MS")
+                ? qEnvironmentVariableIntValue("CHESS_UI_TEST_ADOPT_WAIT_MS")
+                : 180000;
+            waitForOtherStarter(QDateTime::currentMSecsSinceEpoch() + waitMs);
+        });
+}
+
+void ChessUiBackend::createOwnNode()
+{
+    const int boot = m_bootGen;
+    // Layered createNode shape. logos.dev runs without RLN, so sends need no
+    // membership. A bare top-level key such as logLevel would switch
+    // delivery_module to the legacy flat config parser, so none is set.
+    // CHESS_UI_TEST_PRESET lets the tests make createNode fail; unset in normal use.
+    const QString preset =
+        qEnvironmentVariable("CHESS_UI_TEST_PRESET", QStringLiteral("logos.dev"));
+    const QString cfg = QStringLiteral("{\"mode\":\"Core\",\"preset\":\"%1\"}").arg(preset);
+    modules().delivery_module.createNodeAsync(cfg, [this, boot](LogosResult cr) {
+        if (boot != m_bootGen || !m_deliveryBooting)
+            return;
+        if (cr.success) {
+            qInfo() << "chess_ui: created the delivery node";
+            startNodeAndWait();
+            return;
+        }
+        const QString error = cr.getError();
+        if (error.contains(QLatin1String("already initialized"), Qt::CaseInsensitive)) {
+            // Another module created it between our probe and createNode.
+            qInfo() << "chess_ui: createNode refused, another module owns the node";
+            probeNode(false);
+            return;
+        }
+        finishDelivery(false, QStringLiteral("Could not create the delivery node: %1.")
+                                  .arg(plainNodeError(error)));
+    });
+}
+
+void ChessUiBackend::startNodeAndWait()
+{
+    const int boot = m_bootGen;
+    // Set before the call: nodeStarted can arrive before the start reply.
+    m_bootWait = BootWait::OwnStart;
+    modules().delivery_module.startAsync([this, boot](LogosResult sr) {
+        if (boot != m_bootGen || !m_deliveryBooting)
+            return;
+        if (!sr.success) {
+            m_bootWait = BootWait::None;
+            m_nodeNeedsStart = true;
+            finishDelivery(false, QStringLiteral("The delivery node did not start (%1). Try again.")
+                                      .arg(plainNodeError(sr.getError())));
+            return;
+        }
+        // start only dispatches; nodeStarted reports completion.
+        qInfo() << "chess_ui: delivery node start dispatched, waiting for nodeStarted";
+        QTimer::singleShot(180000, &m_proc, [this, boot]() {
+            if (boot == m_bootGen && m_bootWait == BootWait::OwnStart) {
+                m_bootWait = BootWait::None;
+                finishDelivery(false, QStringLiteral(
+                    "The delivery node did not finish starting within 3 minutes. Try again."));
+            }
         });
     });
+}
+
+// Another app created the node and may be starting it. Its start ends with a
+// nodeStarted event (handled in ensureDelivery). IsRunning is polled as well
+// in case that event came before we were listening.
+void ChessUiBackend::waitForOtherStarter(qint64 deadlineMs)
+{
+    const int boot = m_bootGen;
+    m_bootWait = BootWait::OtherStarter;
+    modules().delivery_module.getNodeInfoAsync(
+        QStringLiteral("IsRunning"), [this, boot, deadlineMs](LogosResult r) {
+            if (boot != m_bootGen || m_bootWait != BootWait::OtherStarter)
+                return;
+            if (r.success && r.value.toString().trimmed() == QLatin1String("true")) {
+                // IsRunning turns true several seconds before the start
+                // completes and subscribe and send are accepted. nodeStarted
+                // marks that point. We were listening before this start
+                // finished, so it should come; go ahead without it after 30 s.
+                qInfo() << "chess_ui: the node another module started is running, adopting it";
+                QTimer::singleShot(30000, &m_proc, [this, boot]() {
+                    if (boot == m_bootGen && m_bootWait == BootWait::OtherStarter) {
+                        m_bootWait = BootWait::None;
+                        checkNetwork();
+                    }
+                });
+                return;
+            }
+            if (QDateTime::currentMSecsSinceEpoch() >= deadlineMs) {
+                m_bootWait = BootWait::None;
+                qWarning() << "chess_ui: no app finished starting the delivery node in time";
+                finishDelivery(false, QStringLiteral(
+                    "The delivery node is set up but not running, and no app finished starting "
+                    "it. Try again in a moment. If this keeps happening, quit and reopen "
+                    "Basecamp."));
+                return;
+            }
+            QTimer::singleShot(2000, &m_proc, [this, boot, deadlineMs]() {
+                if (boot == m_bootGen && m_bootWait == BootWait::OtherStarter)
+                    waitForOtherStarter(deadlineMs);
+            });
+        });
+}
+
+// The node is running. Chess plays on logos.dev; a node another app created
+// may be on another network, and then our games cannot meet other players.
+void ChessUiBackend::checkNetwork()
+{
+    const int boot = m_bootGen;
+    modules().delivery_module.getNodeInfoAsync(QStringLiteral("ENR"), [this, boot](LogosResult r) {
+        if (boot != m_bootGen || !m_deliveryBooting)
+            return;
+        const int cluster = r.success ? enrClusterId(r.value.toString()) : -1;
+        m_networkNotice.clear();
+        if (cluster < 0) {
+            qWarning() << "chess_ui: could not tell which network the node is on:"
+                       << (r.success ? QStringLiteral("no cluster in the ENR") : r.getError());
+        } else if (cluster != 3) {
+            qWarning() << "chess_ui: the delivery node is on" << networkName(cluster)
+                       << "(cluster" << cluster << "), Chess expects logos.dev (cluster 3)";
+            m_networkNotice = QStringLiteral(
+                "Another app started the delivery node on %1. Chess expects logos.dev, so "
+                "players on logos.dev will not see your games or lobby messages.")
+                                  .arg(networkName(cluster));
+        } else {
+            qInfo() << "chess_ui: the delivery node is on logos.dev (cluster 3)";
+        }
+        confirmRunningThenFinish();
+    });
+}
+
+// A stop can arrive while the bootstrap is still checking the node. Then ask
+// once more whether it runs before reporting it ready.
+void ChessUiBackend::confirmRunningThenFinish()
+{
+    if (!m_stoppedDuringBoot) {
+        finishDelivery(true, m_networkNotice);
+        return;
+    }
+    const int boot = m_bootGen;
+    modules().delivery_module.getNodeInfoAsync(
+        QStringLiteral("IsRunning"), [this, boot](LogosResult r) {
+            if (boot != m_bootGen || !m_deliveryBooting)
+                return;
+            if (r.success && r.value.toString().trimmed() == QLatin1String("true")) {
+                finishDelivery(true, m_networkNotice);
+                return;
+            }
+            qInfo() << "chess_ui: the node stopped during the bootstrap";
+            m_nodeNeedsStart = true;
+            finishDelivery(false, QStringLiteral(
+                "The delivery node stopped while Chess was connecting. Try again."));
+        });
+}
+
+void ChessUiBackend::finishDelivery(bool ok, const QString& detail)
+{
+    m_deliveryBooting = false;
+    m_bootWait = BootWait::None;
+    m_deliveryReady = ok;
+    m_stoppedDuringBoot = false;
+    ++m_bootGen;  // late replies of this attempt are ignored; a later attempt starts over
+    if (ok) {
+        // Topics we could not leave while the node was down.
+        const QStringList stale = m_pendingUnsubscribes;
+        m_pendingUnsubscribes.clear();
+        for (const QString& topic : stale)
+            if (topic != m_topic)  // rejoined the same game meanwhile: keep it
+                unsubscribeTopic(topic);
+        // The node was stopped and started again: listen on our topics again.
+        if (m_resubscribeNeeded) {
+            m_resubscribeNeeded = false;
+            resubscribeAfterRestart();
+        }
+        m_recoveryFailShown = false;
+        m_nextRecoveryMs = 0;
+        if (m_outageShown) {
+            m_outageShown = false;
+            const QString line = QStringLiteral("· The delivery node is running again.");
+            const QString state = onlineState();
+            if (!m_topic.isEmpty()
+                && (state == QLatin1String("waiting") || state == QLatin1String("joining")
+                    || state == QLatin1String("playing")))
+                appendChat(line);
+            if (m_lobbyJoined)
+                appendLobby(line);
+        }
+        // Test hook: act as another module that stops the shared node once,
+        // <ms> after Chess first has it running. Unset in normal use.
+        static bool stopHookDone = false;
+        const int stopAfter = qEnvironmentVariableIntValue("CHESS_UI_TEST_STOP_NODE_AFTER_MS");
+        if (stopAfter > 0 && !stopHookDone) {
+            stopHookDone = true;
+            QTimer::singleShot(stopAfter, &m_proc, [this]() {
+                qInfo() << "chess_ui: test hook stops the node now";
+                modules().delivery_module.stopAsync([](LogosResult) {});
+            });
+        }
+    }
+    const auto waiters = m_readyWaiters;
+    m_readyWaiters.clear();
+    for (const auto& w : waiters)
+        w(ok, detail);
+}
+
+// nodeStopped is broadcast for every stop: one another app asked for, and the
+// stop delivery_module runs itself after a failed start.
+void ChessUiBackend::onNodeStoppedEvent()
+{
+    m_nodeNeedsStart = true;  // the next bootstrap may start the node itself
+    if (m_deliveryBooting) {
+        m_stoppedDuringBoot = true;
+        return;
+    }
+    const bool wasReady = m_deliveryReady;
+    m_deliveryReady = false;
+    if (!wasReady)
+        return;
+    m_resubscribeNeeded = true;
+    m_nextRecoveryMs = 0;  // the next watch tick starts it again
+    if (!needsDelivery() || m_outageShown)
+        return;
+    m_outageShown = true;
+    m_recoveryFailShown = false;
+    const QString line =
+        QStringLiteral("· The delivery node stopped. Chess will start it again in a moment.");
+    const QString state = onlineState();
+    if (!m_topic.isEmpty()
+        && (state == QLatin1String("waiting") || state == QLatin1String("joining")
+            || state == QLatin1String("playing")))
+        appendChat(line);
+    if (state == QLatin1String("waiting") || state == QLatin1String("joining"))
+        setOnlineInfo(QStringLiteral(
+            "The delivery node stopped. Chess is starting it again..."));
+    if (m_lobbyJoined)
+        appendLobby(line);
+}
+
+// A game session or the lobby is active and so needs a running node.
+bool ChessUiBackend::needsDelivery() const
+{
+    const QString state = onlineState();
+    const bool game = !m_topic.isEmpty()
+        && (state == QLatin1String("waiting") || state == QLatin1String("joining")
+            || state == QLatin1String("playing"));
+    return game || m_lobbyJoined;
+}
+
+void ChessUiBackend::refreshWatchTimer()
+{
+    if (needsDelivery()) {
+        if (!m_beaconTimer.isActive())
+            m_beaconTimer.start();
+    } else {
+        m_beaconTimer.stop();
+    }
+}
+
+void ChessUiBackend::onWatchTick()
+{
+    if (!m_deliveryReady) {
+        if (needsDelivery() && !m_deliveryBooting
+            && QDateTime::currentMSecsSinceEpoch() >= m_nextRecoveryMs)
+            recoverDelivery();
+        return;
+    }
+    if (m_isHost && onlineState() == QLatin1String("waiting"))
+        sendBeacon();
+}
+
+void ChessUiBackend::recoverDelivery()
+{
+    qInfo() << "chess_ui: the delivery node is down, bringing it back";
+    ensureDelivery([this](bool ok, QString detail) {
+        if (ok)
+            return;  // finishDelivery subscribed again and said so
+        qInfo() << "chess_ui: restart failed:" << detail;
+        m_nextRecoveryMs = QDateTime::currentMSecsSinceEpoch() + 30000;
+        if (m_recoveryFailShown || !needsDelivery())
+            return;
+        m_recoveryFailShown = true;
+        const QString line = QStringLiteral(
+            "· Could not start the delivery node again. Chess will keep trying every 30 seconds.");
+        if (!m_topic.isEmpty() && onlineState() != QLatin1String("offline"))
+            appendChat(line);
+        if (m_lobbyJoined)
+            appendLobby(line);
+    });
+}
+
+void ChessUiBackend::resubscribeAfterRestart()
+{
+    if (m_gameSubscribed && !m_topic.isEmpty()) {
+        const int gen = m_onlineGen;
+        subscribeWithRetry(m_topic, [this, gen]() { return gen == m_onlineGen; },
+                           [this, gen](bool ok, QString error) {
+            if (gen != m_onlineGen)
+                return;  // left meanwhile; teardown unsubscribed
+            if (!ok) {
+                m_gameSubscribed = false;
+                enterOnlineError(QStringLiteral(
+                    "Could not listen for game messages after the delivery node restarted: %1.")
+                                     .arg(plainNodeError(error)));
+                return;
+            }
+            qInfo() << "chess_ui: subscribed to the game topic again";
+            const QString state = onlineState();
+            if (state == QLatin1String("waiting"))
+                setOnlineInfo(QStringLiteral("Waiting for an opponent. Share the code \"%1\".")
+                                  .arg(gameCode()));
+            else if (state == QLatin1String("joining"))
+                setOnlineInfo(QStringLiteral("Looking for the host of \"%1\"...").arg(gameCode()));
+        }, 5);
+    }
+    if (m_lobbyJoined) {
+        subscribeWithRetry(kLobbyTopic, [this]() { return m_lobbyJoined; },
+                           [this](bool ok, QString error) {
+            if (!m_lobbyJoined)
+                return;
+            if (!ok) {
+                m_lobbyJoined = false;
+                setLobbyState(QStringLiteral("error"));
+                appendLobby(QStringLiteral(
+                    "· Lost the lobby after the delivery node restarted: %1. Join it again.")
+                                .arg(plainNodeError(error)));
+                refreshWatchTimer();
+                return;
+            }
+            qInfo() << "chess_ui: subscribed to the lobby again";
+        }, 5);
+    }
+}
+
+// Leave a topic. If the node is down the call can fail; then it is repeated
+// once the node runs again, so no stale subscription is left behind.
+void ChessUiBackend::unsubscribeTopic(const QString& topic)
+{
+    modules().delivery_module.unsubscribeAsync(topic, [this, topic](LogosResult r) {
+        if (r.success)
+            return;
+        qInfo() << "chess_ui: unsubscribe failed, will repeat it:" << topic << r.getError();
+        if (!m_pendingUnsubscribes.contains(topic))
+            m_pendingUnsubscribes << topic;
+    });
+}
+
+void ChessUiBackend::subscribeWithRetry(const QString& topic, std::function<bool()> wanted,
+                                        std::function<void(bool, QString)> done,
+                                        int attemptsLeft)
+{
+    modules().delivery_module.subscribeAsync(
+        topic, [this, topic, wanted, done, attemptsLeft](LogosResult r) {
+            // After a restart the node may still hold the topic; that is fine.
+            if (r.success || r.getError().contains(QLatin1String("already"), Qt::CaseInsensitive)) {
+                done(true, QString());
+                return;
+            }
+            if (attemptsLeft > 0 && wanted()) {
+                qInfo() << "chess_ui: subscribe failed, retrying:" << r.getError();
+                QTimer::singleShot(2000, &m_proc, [this, topic, wanted, done, attemptsLeft]() {
+                    if (wanted())  // the user may have left in the meantime
+                        subscribeWithRetry(topic, wanted, done, attemptsLeft - 1);
+                });
+                return;
+            }
+            done(false, r.getError());
+        });
+}
+
+void ChessUiBackend::sendWithRetry(const QString& topic, const QByteArray& payload, bool quiet,
+                                   int attemptsLeft)
+{
+    modules().delivery_module.sendAsync(
+        topic, payload, [this, topic, payload, quiet, attemptsLeft](LogosResult r) {
+            if (r.success) {
+                // delivery_module 0.4 returns the message hash; the delivery
+                // events report on the same hash.
+                const QString hash = r.value.toString();
+                if (!quiet && !hash.isEmpty())
+                    trackSent(hash, topic);
+                return;
+            }
+            const QString error = r.getError();
+            const bool notStarted = error.contains(QLatin1String("NotStarted"))
+                || error.contains(QLatin1String("not started"), Qt::CaseInsensitive);
+            if (notStarted && !m_deliveryBooting && m_deliveryReady) {
+                // The node stopped under us. Whether Chess may start it again
+                // itself is decided by the nodeStopped event, not here: the
+                // bootstrap below waits if another app may be starting it.
+                m_deliveryReady = false;
+                m_resubscribeNeeded = true;
+            }
+            if (notStarted && attemptsLeft > 0 && !quiet) {
+                qInfo() << "chess_ui: send found the node stopped, bringing it back first";
+                ensureDelivery([this, topic, payload, attemptsLeft](bool ok, QString detail) {
+                    if (ok)
+                        sendWithRetry(topic, payload, false, attemptsLeft - 1);
+                    else
+                        noteSendFailure(topic, detail);
+                });
+                return;
+            }
+            if (attemptsLeft > 0 && !notStarted) {
+                qInfo() << "chess_ui: send failed, retrying:" << error;
+                QTimer::singleShot(2000, &m_proc, [this, topic, payload, quiet, attemptsLeft]() {
+                    sendWithRetry(topic, payload, quiet, attemptsLeft - 1);
+                });
+                return;
+            }
+            qWarning() << "chess_ui: send failed:" << error;
+            if (!quiet)
+                noteSendFailure(topic, notStarted
+                    ? QStringLiteral("the delivery node is not running, and Chess could not "
+                                     "start it again")
+                    : plainNodeError(error));
+        });
+}
+
+void ChessUiBackend::trackSent(const QString& hash, const QString& topic)
+{
+    // The events for this hash may have come before the send reply did.
+    if (m_earlyEvents.contains(hash)) {
+        const EarlyEvent early = m_earlyEvents.take(hash);
+        m_earlyOrder.removeOne(hash);
+        qInfo() << "chess_ui: early delivery event for our send" << early.kind;
+        if (early.kind == QLatin1String("NotPropagated"))
+            noteSendFailure(topic, QStringLiteral("no other node on the network took it"));
+        if (early.kind != QLatin1String("NotStored"))
+            return;  // settled already
+    }
+    m_sentTopics.insert(hash, topic);
+    m_sentOrder.enqueue(hash);
+    while (m_sentOrder.size() > kSentCap)
+        m_sentTopics.remove(m_sentOrder.dequeue());
+}
+
+void ChessUiBackend::onSendOutcome(const QString& hash, const QString& kind, const QString& error)
+{
+    if (!m_sentTopics.contains(hash)) {
+        // Not ours, or the send reply has not come yet: keep it briefly.
+        if (!m_earlyEvents.contains(hash)
+            || kind == QLatin1String("NotPropagated")) {  // the error outranks a NotStored
+            if (!m_earlyEvents.contains(hash))
+                m_earlyOrder.enqueue(hash);
+            m_earlyEvents.insert(hash, {kind, error});
+            while (m_earlyOrder.size() > kEarlyCap)
+                m_earlyEvents.remove(m_earlyOrder.dequeue());
+        }
+        return;
+    }
+    qInfo() << "chess_ui: delivery event for our send" << kind;
+    // NotStored means a peer took it but no store node confirmed it, which
+    // does not matter for live play. Propagated and Sent settle it.
+    if (kind == QLatin1String("NotStored"))
+        return;
+    const QString topic = m_sentTopics.take(hash);
+    m_sentOrder.removeOne(hash);
+    if (kind == QLatin1String("NotPropagated"))
+        noteSendFailure(topic, QStringLiteral("no other node on the network took it"));
+}
+
+void ChessUiBackend::noteSendFailure(const QString& topic, const QString& detail)
+{
+    QString line = QStringLiteral("· A message could not be sent: %1").arg(detail);
+    if (!line.endsWith(QLatin1Char('.')))
+        line += QLatin1Char('.');
+    if (!m_topic.isEmpty() && topic == m_topic)
+        appendChat(line);
+    else if (topic == kLobbyTopic && m_lobbyJoined)
+        appendLobby(line);
+}
+
+// Each send carries the sender's id and a sequence number. A send retried
+// after a reply timeout can reach peers twice; show such a message once.
+bool ChessUiBackend::seenBefore(const QJsonObject& msg)
+{
+    const QJsonValue seq = msg.value(QStringLiteral("n"));
+    if (!seq.isDouble())
+        return false;  // an older version of the app; nothing to compare
+    const QString key = msg.value(QStringLiteral("from")).toString() + QLatin1Char(':')
+        + QString::number(static_cast<qint64>(seq.toDouble()));
+    if (m_seenIds.contains(key))
+        return true;
+    m_seenIds.insert(key);
+    m_seenOrder.enqueue(key);
+    while (m_seenOrder.size() > kSeenCap)
+        m_seenIds.remove(m_seenOrder.dequeue());
+    return false;
 }
 
 void ChessUiBackend::teardownOnline(bool notifyPeer)
@@ -1050,10 +1757,12 @@ void ChessUiBackend::teardownOnline(bool notifyPeer)
         return;
     if (notifyPeer && m_deliveryReady)
         publishJson({{QStringLiteral("t"), QStringLiteral("leave")}});
-    if (m_deliveryReady)
-        modules().delivery_module.unsubscribeAsync(m_topic, [](LogosResult) {});
+    // Also when the node is down: unsubscribeTopic repeats a failed call once
+    // the node runs again.
+    if (m_gameSubscribed)
+        unsubscribeTopic(m_topic);
+    m_gameSubscribed = false;
     ++m_onlineGen;
-    m_beaconTimer.stop();
     m_topic.clear();
     m_pendingRemoteMove.clear();
     m_isHost = false;
@@ -1089,12 +1798,16 @@ void ChessUiBackend::hostOnlineGame(QString code, bool asWhite, int timeControlM
             enterOnlineError(detail);
             return;
         }
+        if (!detail.isEmpty())
+            appendChat(QStringLiteral("· %1").arg(detail));
         subscribeTopic();
     });
     QTimer::singleShot(10000, &m_proc, [this, gen]() {
-        if (gen == m_onlineGen && onlineState() == QLatin1String("starting"))
+        if (gen == m_onlineGen && onlineState() == QLatin1String("starting")
+            && !m_deliveryResponded)
             enterOnlineError(QStringLiteral(
-                "The delivery module is not responding — is delivery_module installed and loaded?"));
+                "The delivery module is not responding. Check that delivery_module is installed "
+                "and loaded in Modules."));
     });
 }
 
@@ -1121,12 +1834,16 @@ void ChessUiBackend::joinOnlineGame(QString code, QString name)
             enterOnlineError(detail);
             return;
         }
+        if (!detail.isEmpty())
+            appendChat(QStringLiteral("· %1").arg(detail));
         subscribeTopic();
     });
     QTimer::singleShot(10000, &m_proc, [this, gen]() {
-        if (gen == m_onlineGen && onlineState() == QLatin1String("starting"))
+        if (gen == m_onlineGen && onlineState() == QLatin1String("starting")
+            && !m_deliveryResponded)
             enterOnlineError(QStringLiteral(
-                "The delivery module is not responding — is delivery_module installed and loaded?"));
+                "The delivery module is not responding. Check that delivery_module is installed "
+                "and loaded in Modules."));
     });
 }
 
@@ -1155,25 +1872,31 @@ void ChessUiBackend::sendChat(QString text)
 void ChessUiBackend::subscribeTopic()
 {
     const int gen = m_onlineGen;
-    modules().delivery_module.subscribeAsync(m_topic, [this, gen](LogosResult r) {
-        if (gen != m_onlineGen)
-            return;
-        if (!r.success) {
-            enterOnlineError(QStringLiteral("Could not subscribe to the game topic: %1")
-                                 .arg(r.getError()));
+    const QString topic = m_topic;
+    subscribeWithRetry(topic, [this, gen]() { return gen == m_onlineGen; },
+                       [this, gen, topic](bool ok, QString error) {
+        if (gen != m_onlineGen) {
+            // The user left while this was in flight; drop the old game topic.
+            if (ok && topic != m_topic)
+                unsubscribeTopic(topic);
             return;
         }
+        if (!ok) {
+            enterOnlineError(QStringLiteral("Could not listen for game messages: %1.")
+                                 .arg(plainNodeError(error)));
+            return;
+        }
+        m_gameSubscribed = true;
         if (m_isHost) {
             setOnline(QStringLiteral("waiting"),
-                      QStringLiteral("Waiting for an opponent — share the code \"%1\".")
+                      QStringLiteral("Waiting for an opponent. Share the code \"%1\".")
                           .arg(gameCode()));
             sendBeacon();
-            m_beaconTimer.start();
         } else {
             setOnline(QStringLiteral("joining"),
                       QStringLiteral("Looking for the host of \"%1\"...").arg(gameCode()));
         }
-    });
+    }, 5);
 }
 
 void ChessUiBackend::sendBeacon()
@@ -1182,24 +1905,41 @@ void ChessUiBackend::sendBeacon()
                  {QStringLiteral("name"), m_selfName},
                  {QStringLiteral("color"), m_playerWhite ? QStringLiteral("w")
                                                          : QStringLiteral("b")},
-                 {QStringLiteral("tcMin"), m_hostTcMin}});
+                 {QStringLiteral("tcMin"), m_hostTcMin}},
+                /*quiet=*/true);
 }
 
-void ChessUiBackend::publishJson(const QVariantMap& obj)
+void ChessUiBackend::publishJson(const QVariantMap& obj, bool quiet)
 {
     if (m_topic.isEmpty())
         return;
-    publishTo(m_topic, obj);
+    publishTo(m_topic, obj, quiet);
 }
 
-void ChessUiBackend::publishTo(const QString& topic, const QVariantMap& obj)
+void ChessUiBackend::publishTo(const QString& topic, const QVariantMap& obj, bool quiet)
 {
+    // Beacons repeat every few seconds anyway: a failed one is not retried,
+    // and none is sent while the node is down.
+    if (quiet && !m_deliveryReady)
+        return;
     QVariantMap tagged = obj;
     tagged.insert(QStringLiteral("v"), 1);
     tagged.insert(QStringLiteral("from"), m_selfId);
+    tagged.insert(QStringLiteral("n"), ++m_sendSeq);
     const QByteArray payload =
         QJsonDocument(QJsonObject::fromVariantMap(tagged)).toJson(QJsonDocument::Compact);
-    modules().delivery_module.sendAsync(topic, payload, [](LogosResult) {});
+    if (quiet) {
+        sendWithRetry(topic, payload, true, 0);
+        return;
+    }
+    // The node may have stopped since we started (another app, or a failed
+    // restart). Bring it back first, then send.
+    ensureDelivery([this, topic, payload](bool ok, QString detail) {
+        if (ok)
+            sendWithRetry(topic, payload, false, 5);
+        else
+            noteSendFailure(topic, detail);
+    });
 }
 
 // ---------------------------------------------------------------------------
@@ -1231,24 +1971,31 @@ void ChessUiBackend::joinLobby(QString name)
             appendLobby(QStringLiteral("· %1").arg(detail));
             return;
         }
-        modules().delivery_module.subscribeAsync(kLobbyTopic, [this](LogosResult r) {
-            if (!r.success) {
+        if (!detail.isEmpty())
+            appendLobby(QStringLiteral("· %1").arg(detail));
+        subscribeWithRetry(kLobbyTopic,
+                           [this]() { return lobbyState() == QLatin1String("starting"); },
+                           [this](bool subscribed, QString error) {
+            if (!subscribed) {
                 setLobbyState(QStringLiteral("error"));
-                appendLobby(QStringLiteral("· Could not join the lobby: %1").arg(r.getError()));
+                appendLobby(QStringLiteral("· Could not join the lobby: %1.")
+                                .arg(plainNodeError(error)));
                 return;
             }
             m_lobbyJoined = true;
             setLobbyState(QStringLiteral("on"));
+            refreshWatchTimer();
             appendLobby(QStringLiteral("· You joined the lobby as %1.").arg(m_selfName));
             publishTo(kLobbyTopic, {{QStringLiteral("t"), QStringLiteral("join")},
                                     {QStringLiteral("name"), m_selfName}});
-        });
+        }, 5);
     });
     QTimer::singleShot(10000, &m_proc, [this]() {
-        if (lobbyState() == QLatin1String("starting")) {
+        if (lobbyState() == QLatin1String("starting") && !m_deliveryResponded) {
             setLobbyState(QStringLiteral("error"));
             appendLobby(QStringLiteral(
-                "· The delivery module is not responding — is delivery_module installed and loaded?"));
+                "· The delivery module is not responding. Check that delivery_module is installed "
+                "and loaded in Modules."));
         }
     });
 }
@@ -1272,6 +2019,8 @@ void ChessUiBackend::handleLobbyMessage(const QByteArray& payload)
     const QString t = msg.value(QStringLiteral("t")).toString();
     const QString name = msg.value(QStringLiteral("name")).toString();
     const QString who = name.isEmpty() ? QStringLiteral("Someone") : name.left(24);
+    if (seenBefore(msg))
+        return;
     if (t == QLatin1String("chat"))
         appendLobby(QStringLiteral("%1: %2")
                         .arg(who)
@@ -1312,7 +2061,6 @@ void ChessUiBackend::handleDeliveryMessage(const QByteArray& payload)
 
     if (t == QLatin1String("join") && m_isHost) {
         if (state == QLatin1String("waiting")) {
-            m_beaconTimer.stop();
             const QString guest = msg.value(QStringLiteral("name")).toString();
             setPeerName(guest.isEmpty() ? QStringLiteral("Guest") : guest);
             setOnline(QStringLiteral("playing"),
@@ -1335,7 +2083,7 @@ void ChessUiBackend::handleDeliveryMessage(const QByteArray& payload)
         if (ply < m_moves.size())
             return;  // duplicate or our own echo of an old ply
         if (ply > m_moves.size()) {
-            enterOnlineError(QStringLiteral("The game went out of sync — please start a new one."));
+            enterOnlineError(QStringLiteral("The game went out of sync. Please start a new one."));
             return;
         }
         if (clockMs >= 0 && !m_untimed) {
@@ -1355,6 +2103,8 @@ void ChessUiBackend::handleDeliveryMessage(const QByteArray& payload)
     }
 
     if (t == QLatin1String("chat")) {
+        if (seenBefore(msg))
+            return;
         const QString name = msg.value(QStringLiteral("name")).toString();
         appendChat(QStringLiteral("%1: %2")
                        .arg(name.isEmpty() ? QStringLiteral("Opponent") : name)
@@ -1362,16 +2112,22 @@ void ChessUiBackend::handleDeliveryMessage(const QByteArray& payload)
         return;
     }
 
+    // A retried send can arrive twice; act on each of these once.
+    if ((t == QLatin1String("resign") || t == QLatin1String("drawOffer")
+         || t == QLatin1String("drawAccept") || t == QLatin1String("leave"))
+        && seenBefore(msg))
+        return;
+
     if (t == QLatin1String("resign")) {
         ++m_gen;
-        endGame(QStringLiteral("%1 resigned — you win!").arg(peerName()));
+        endGame(QStringLiteral("%1 resigned. You win!").arg(peerName()));
         appendChat(QStringLiteral("· %1 resigned.").arg(peerName()));
         return;
     }
 
     if (t == QLatin1String("drawOffer")) {
         m_peerOfferedDraw = true;
-        appendChat(QStringLiteral("· %1 offers a draw — press \"Agree a draw\" to accept.")
+        appendChat(QStringLiteral("· %1 offers a draw. Press \"Agree a draw\" to accept.")
                        .arg(peerName()));
         return;
     }
@@ -1390,7 +2146,6 @@ void ChessUiBackend::handleDeliveryMessage(const QByteArray& payload)
             ++m_gen;
             endGame(QStringLiteral("%1 left the game.").arg(peerName()));
         }
-        m_beaconTimer.stop();
         setOnline(QStringLiteral("offline"),
                   QStringLiteral("%1 left the game.").arg(peerName()));
         return;

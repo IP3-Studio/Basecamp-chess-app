@@ -3,7 +3,7 @@
 > **Disclaimer.** This is a personal, experimental hobby project. It is not an
 > official Logos product. Not audited. It is provided as is, with no warranty of
 > any kind and no affiliation with or endorsement by any of the projects it
-> interoperates with — see [License](#license).
+> interoperates with. See [License](#license).
 
 An unofficial chess app for the Basecamp desktop shell: play Stockfish, play a
 second person across the table, or play someone on another machine.
@@ -18,12 +18,12 @@ ships no hand-written move generator that could disagree with the rules.
 
 Three ways to play, switchable from the top-left mode tabs:
 
-- **Engine** — vs Stockfish: difficulty 0 to 20 (adjustable mid-game from
+- **Engine**: vs Stockfish: difficulty 0 to 20 (adjustable mid-game from
   Settings), live clocks, evaluation bar and readout, engine commentary stream,
   full-strength hints, undo, typed SAN/UCI move input
-- **Table** — two humans passing one machine: editable names, both clocks live,
+- **Table**: two humans passing one machine: editable names, both clocks live,
   material tracker, resign and agree-a-draw, board turns after every move
-- **Online** — two humans on different machines, World Chess Network style:
+- **Online**: two humans on different machines, World Chess Network style:
   share a game code, host and join, play in real time
   with chat; moves and messages travel peer to peer on a content topic
   (`/logos-chess/1/game-<code>/json`), no game server anywhere
@@ -44,7 +44,7 @@ Basecamp is a desktop shell that lets you discover, install, and run modules and
 apps from a graphical interface instead of the command line. It is a separate,
 independently maintained project ([docs](https://docs.logos.co/basecamp) ·
 [source](https://github.com/logos-co/logos-basecamp)). This app is not part of
-it — it simply installs into Basecamp and runs there.
+it. It simply installs into Basecamp and runs there.
 
 **Get Basecamp:** download the latest release from
 [logos-co/logos-basecamp/releases/latest](https://github.com/logos-co/logos-basecamp/releases/latest).
@@ -56,7 +56,7 @@ Releases are published as:
 | `LogosBasecamp-Desktop-v<ver>-<sha>-x86_64.AppImage` | Linux x86_64 |
 | `LogosBasecamp-Desktop-v<ver>-<sha>-aarch64.AppImage` | Linux ARM64 |
 
-On Linux, `chmod +x` the AppImage and run it — no installation needed. There is
+On Linux, `chmod +x` the AppImage and run it. No installation needed. There is
 currently no macOS Intel build, so Intel Macs need to build Basecamp from
 source (it builds with Nix: `nix build '.#bin-appimage'`, see the
 [Basecamp repo](https://github.com/logos-co/logos-basecamp)).
@@ -64,9 +64,18 @@ source (it builds with Nix: `nix build '.#bin-appimage'`, see the
 Further reading: [Basecamp docs](https://docs.logos.co/basecamp) ·
 [Basecamp source](https://github.com/logos-co/logos-basecamp)
 
-This app is developed against Basecamp 0.3.x (verified on 0.3.0). Online
+This app is developed against Basecamp 0.4.x (verified on 0.4.0 with
+`delivery_module` 0.4.0). Online
 mode also needs the `delivery_module`, which ships with Basecamp's default
-module set — check **Modules** if you are unsure.
+module set. Check **Modules** if you are unsure. Online games and the lobby
+use the logos.dev network, which needs no RLN membership to send. If another
+app in the same Basecamp already started the delivery node on a different
+network, Chess uses that node and says so in the game chat or lobby, because
+players on logos.dev will not see those games. If another app is still
+starting the node, Chess waits for it (up to 3 minutes) instead of starting it
+a second time. If the node stops while you play or sit in the lobby, Chess
+says so, starts it again and goes back to listening for your game and the
+lobby.
 
 ## Install from the catalogue (recommended)
 
@@ -116,10 +125,10 @@ Download the `.lgx` for your platform from the
 
 Then in Basecamp open **Modules**, click **Install LGX Package**, select the
 file, and **Load** it. Chess appears with the pawn icon. This is the
-recommended route on every platform — it puts the plugin where Basecamp
+recommended route on every platform. It puts the plugin where Basecamp
 actually looks, with no path guessing.
 
-CLI alternative — note Basecamp resolves its data directory via Qt's
+CLI alternative: note that Basecamp resolves its data directory via Qt's
 `AppDataLocation`, so the base differs per platform (and a non-portable dev
 build appends `Dev`):
 
@@ -135,7 +144,7 @@ lgpm --modules-dir "$BASECAMP_DIR/modules" \
      install --file chess_ui-linux-x86_64.lgx
 ```
 
-Chess is a `ui_qml` module, so its plugin lands in `plugins/` —
+Chess is a `ui_qml` module, so its plugin lands in `plugins/`, and
 `--ui-plugins-dir` is required (keep `--modules-dir` too for packages that
 also ship a core module). Release `.lgx` files are unsigned, so pass
 `--allow-unsigned` to skip the warning.
@@ -214,7 +223,7 @@ in-flight replies. A backend crash cannot take Basecamp down.
 
 ## Contributing
 
-Contributions are welcome — issues and pull requests both. Build it with Nix
+Contributions are welcome, issues and pull requests both. Build it with Nix
 (see [Build from source](#build-from-source)); `DEV_QML_PATH=$PWD/src/qml nix run .`
 live-reloads the QML while you work, and `nix build .#integration-test -L` runs
 the tests.

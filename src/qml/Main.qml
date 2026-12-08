@@ -893,7 +893,7 @@ root.openNewGame(parent.modelData.m)
                                                 text: (root.sideToMove === "w" ? "White" : "Black")
                                                       + " · last move "
                                                       + (root.sanRows.length
-                                                         ? root.sanRows.trim().split(/[\s\n]+/).pop() : "—")
+                                                         ? root.sanRows.trim().split(/[\s\n]+/).pop() : "none")
                                                 font.pixelSize: 10
                                                 color: root.cMuted
                                             }
@@ -902,8 +902,8 @@ root.openNewGame(parent.modelData.m)
                                     Text {
                                         Layout.fillWidth: true
                                         text: root.turnBoard
-                                            ? "The board turns after every move — hand the machine over."
-                                            : "The board stays fixed — pass the machine across."
+                                            ? "The board turns after every move. Hand the machine over."
+                                            : "The board stays fixed. Pass the machine across."
                                         wrapMode: Text.WordWrap
                                         font.pixelSize: 11
                                         color: root.cMuted
@@ -1103,7 +1103,7 @@ root.openNewGame(parent.modelData.m)
                                 enabled: root.myTurn
                                 placeholderText: root.tableMode
                                     ? "type a move for whoever is on the clock"
-                                    : "type a move — Nf3, exd5, O-O"
+                                    : "type a move: Nf3, exd5, O-O"
                                 font.pixelSize: 12
                                 onAccepted: {
                                     if (text.trim().length) {
@@ -1442,7 +1442,7 @@ root.openNewGame(parent.modelData.m)
             color: root.cMuted
         }
         Item { Layout.fillWidth: true }
-        Text { text: "0.3.0"; font.pixelSize: 10; color: root.cMuted }
+        Text { text: "0.3.1"; font.pixelSize: 10; color: root.cMuted }
     }
 
     // ----------------------------------------------------------------------
@@ -1475,9 +1475,9 @@ root.openNewGame(parent.modelData.m)
                 spacing: 12
 
                 Text {
-                    text: root.newGameMode === "table" ? "New game — two players"
+                    text: root.newGameMode === "table" ? "New game: two players"
                         : root.newGameMode === "online" ? "Play online"
-                        : "New game — vs Stockfish"
+                        : "New game: vs Stockfish"
                     font.pixelSize: 16
                     font.bold: true
                     color: root.cText
@@ -1499,7 +1499,7 @@ root.openNewGame(parent.modelData.m)
                         DarkField {
                             id: onlineCodeField
                             Layout.fillWidth: true
-                            placeholderText: "game code — share with your opponent"
+                            placeholderText: "game code to share with your opponent"
                             font.pixelSize: 12
                         }
                         DarkButton {
@@ -1510,8 +1510,8 @@ root.openNewGame(parent.modelData.m)
                     }
                     Text {
                         Layout.fillWidth: true
-                        text: "Both players enter the same code — one hosts, the other joins. "
-                              + "Moves and chat travel peer to peer — there is no game server."
+                        text: "Both players enter the same code. One hosts, the other joins. "
+                              + "Moves and chat travel peer to peer. There is no game server."
                         wrapMode: Text.WordWrap
                         font.pixelSize: 10
                         color: root.cMuted
